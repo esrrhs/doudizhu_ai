@@ -1,4 +1,5 @@
 :root {
+    color-scheme: dark;
     --bg-dark: #0f172a;
     --panel-bg: #1e293b;
     --table-green: #064e3b;
@@ -654,6 +655,17 @@ body {
     display: none !important;
 }
 
+.label-short {
+    display: none;
+}
+
+.modal-actions {
+    display: flex;
+    gap: 10px;
+    justify-content: center;
+    flex-wrap: wrap;
+}
+
 /* 侧边栏与战术面板 */
 .sidebar {
     width: 290px;
@@ -1049,4 +1061,594 @@ body {
 @keyframes toastFadeOut {
     0% { opacity: 1; transform: translateY(0); }
     100% { opacity: 0; transform: translateY(-15px); }
+}
+
+/* 触屏没有悬停，避免手牌被 hover 顶起后粘住 */
+@media (hover: none) {
+    .hand-cards-display .card:hover {
+        transform: none;
+        box-shadow: -2px 3px 6px rgba(0, 0, 0, 0.35);
+        z-index: auto !important;
+    }
+
+    .hand-cards-display .card.selected:hover {
+        transform: translateY(-28px);
+        box-shadow: 0 14px 24px rgba(59, 130, 246, 0.7);
+        z-index: 110 !important;
+    }
+}
+
+/* 平板与窄窗口：侧栏落到牌桌下面，思考面板不再挤在左右 */
+@media (max-width: 1100px) {
+    .app-container {
+        height: auto;
+        min-height: 100vh;
+        min-height: 100dvh;
+    }
+
+    .main-content {
+        flex-direction: column;
+        overflow: visible;
+    }
+
+    .table-container {
+        overflow: visible;
+        align-items: stretch;
+        padding: 12px;
+    }
+
+    .table-outer-wrapper {
+        flex-wrap: wrap;
+        align-items: stretch;
+        height: auto;
+        max-width: 960px;
+        margin: 0 auto;
+    }
+
+    .poker-table {
+        order: 0;
+        flex: 1 1 100%;
+        width: 100%;
+        max-width: 920px;
+        height: auto;
+        margin: 0 auto;
+        border-width: 10px;
+        border-radius: 64px;
+        padding: 16px 14px 18px;
+    }
+
+    .ai-thought-popover {
+        order: 1;
+        flex: 1 1 280px;
+        width: auto;
+        margin-top: 0;
+        align-self: stretch;
+    }
+
+    .ai-thought-popover .popover-body {
+        max-height: 200px;
+    }
+
+    .badge,
+    .label-long {
+        display: none;
+    }
+
+    .label-short {
+        display: inline;
+    }
+
+    .player-unit {
+        width: min(240px, 36%);
+        min-width: 0;
+    }
+
+    .player-box {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas:
+            "avatar info"
+            "avatar status";
+        align-items: center;
+        gap: 2px 8px;
+        padding: 8px 10px;
+    }
+
+    .player-box.active-turn {
+        transform: none;
+    }
+
+    .player-avatar-box {
+        grid-area: avatar;
+    }
+
+    .player-info {
+        grid-area: info;
+        min-width: 0;
+    }
+
+    .player-info .player-name {
+        flex-wrap: nowrap;
+        min-width: 0;
+    }
+
+    .player-name .label-long,
+    .player-name .label-short {
+        min-width: 0;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+    }
+
+    .player-status {
+        grid-area: status;
+        margin-left: 0;
+        justify-self: start;
+        white-space: nowrap;
+    }
+
+    .role-badge {
+        flex-shrink: 0;
+    }
+
+    .sidebar {
+        width: 100%;
+        max-width: 960px;
+        margin: 0 auto;
+        border-left: none;
+        border-top: 1px solid #334155;
+        box-sizing: border-box;
+    }
+}
+
+@media (min-width: 721px) and (max-width: 1100px) {
+    .sidebar {
+        flex-direction: row;
+        align-items: stretch;
+    }
+
+    .sidebar .panel {
+        flex: 1;
+        min-width: 0;
+    }
+
+    .logs-container {
+        height: 180px;
+    }
+}
+
+/* 手机浏览器 */
+@media (max-width: 720px) {
+    body {
+        min-height: 100dvh;
+        -webkit-text-size-adjust: 100%;
+    }
+
+    .app-container {
+        padding-left: env(safe-area-inset-left);
+        padding-right: env(safe-area-inset-right);
+        padding-bottom: env(safe-area-inset-bottom);
+    }
+
+    .header {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        flex-wrap: wrap;
+        gap: 8px;
+        padding: calc(8px + env(safe-area-inset-top)) 10px 8px;
+    }
+
+    .logo {
+        gap: 8px;
+        min-width: 0;
+    }
+
+    .logo-icon {
+        font-size: 22px;
+    }
+
+    .logo h1 {
+        font-size: 16px;
+    }
+
+    .badge,
+    .label-long {
+        display: none;
+    }
+
+    .label-short {
+        display: inline;
+    }
+
+    .header {
+        width: 100%;
+        min-width: 0;
+    }
+
+    .header-actions {
+        flex: 1 1 100%;
+        width: 100%;
+        min-width: 0;
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 6px;
+    }
+
+    .new-game-group {
+        display: contents;
+    }
+
+    .header-actions .btn {
+        min-width: 0;
+        min-height: 40px;
+        padding: 6px 2px;
+        font-size: 12px;
+        line-height: 1.2;
+        touch-action: manipulation;
+    }
+
+    .table-container {
+        padding: 8px;
+    }
+
+    .poker-table {
+        max-width: none;
+        border-width: 6px;
+        border-radius: 22px;
+        padding: 10px 8px 12px;
+        box-shadow: 0 0 0 2px #b45309, inset 0 0 28px rgba(0, 0, 0, 0.7), 0 10px 24px rgba(0, 0, 0, 0.45);
+    }
+
+    .opponents-row {
+        display: grid;
+        grid-template-columns: 1fr 1fr;
+        gap: 8px 6px;
+        align-items: start;
+    }
+
+    .player-unit,
+    .player-unit.left-unit,
+    .player-unit.right-unit {
+        width: auto;
+        min-width: 0;
+        align-items: stretch;
+    }
+
+    .left-unit {
+        grid-column: 1;
+        grid-row: 1;
+    }
+
+    .right-unit {
+        grid-column: 2;
+        grid-row: 1;
+    }
+
+    .center-trick-area {
+        grid-column: 1 / -1;
+        grid-row: 2;
+        width: 100%;
+        gap: 6px;
+    }
+
+    .player-box {
+        display: grid;
+        grid-template-columns: auto minmax(0, 1fr);
+        grid-template-areas:
+            "avatar info"
+            "avatar status";
+        align-items: center;
+        gap: 4px 8px;
+        padding: 6px 8px;
+        border-radius: 12px;
+    }
+
+    .player-box.active-turn {
+        transform: none;
+    }
+
+    .player-avatar-box {
+        grid-area: avatar;
+    }
+
+    .player-avatar {
+        font-size: 26px;
+    }
+
+    .player-info {
+        grid-area: info;
+        min-width: 0;
+    }
+
+    .player-info .player-name {
+        font-size: 12px;
+        flex-wrap: nowrap;
+        line-height: 1.25;
+    }
+
+    .player-info .card-count {
+        font-size: 12px;
+    }
+
+    .player-status {
+        grid-area: status;
+        margin-left: 0;
+        justify-self: start;
+    }
+
+    .mood-speech-bubble {
+        max-width: 108px;
+        white-space: normal;
+        text-align: center;
+        font-size: 10px;
+        line-height: 1.3;
+        top: auto;
+        bottom: calc(100% + 6px);
+    }
+
+    .player-action-display {
+        flex-wrap: wrap;
+        align-content: flex-start;
+        gap: 3px;
+        min-height: 36px;
+        max-width: 100%;
+        padding: 2px;
+    }
+
+    .player-action-display.revealed-hand-area {
+        max-width: 100%;
+    }
+
+    .card.small {
+        width: 32px;
+        height: 46px;
+        font-size: 12px;
+        padding: 3px 2px 2px;
+    }
+
+    .card.small .card-corner.bottom {
+        display: none;
+    }
+
+    .player-action-display .card.small,
+    .player-action-display .card.small:first-of-type,
+    .revealed-hand-area .card.small {
+        margin-left: 0;
+    }
+
+    .bottom-cards-wrapper {
+        padding: 4px 10px;
+    }
+
+    .bottom-cards-display {
+        gap: 4px;
+    }
+
+    .trick-status-badge {
+        font-size: 12px;
+        text-align: center;
+        max-width: 100%;
+    }
+
+    .human-section {
+        gap: 6px;
+    }
+
+    .human-controls {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 8px;
+        padding: 8px;
+    }
+
+    .turn-indicator {
+        font-size: 13px;
+        line-height: 1.4;
+        text-align: center;
+    }
+
+    .action-buttons {
+        width: 100%;
+    }
+
+    .action-buttons .btn {
+        flex: 1;
+        min-height: 44px;
+        font-size: 15px;
+        padding: 8px 6px;
+        touch-action: manipulation;
+    }
+
+    .human-info {
+        flex-wrap: wrap;
+        justify-content: center;
+        font-size: 12px;
+    }
+
+    .hand-cards-display {
+        justify-content: center;
+        padding-top: 20px;
+        padding-bottom: 6px;
+        min-height: 92px;
+        overflow-x: auto;
+        scrollbar-width: none;
+    }
+
+    .hand-cards-display::-webkit-scrollbar {
+        display: none;
+    }
+
+    .hand-cards-display .card {
+        width: 42px;
+        height: 64px;
+        margin-left: -16px;
+        font-size: 13px;
+        padding: 3px 4px;
+        touch-action: manipulation;
+    }
+
+    .hand-cards-display .card.selected,
+    .hand-cards-display .card.selected:hover {
+        transform: translateY(-16px);
+    }
+
+    .hand-cards-display.hand-wrapped {
+        flex-wrap: wrap;
+        align-content: center;
+        row-gap: 10px;
+        overflow-x: hidden;
+        min-height: 0;
+        padding-top: 18px;
+    }
+
+    .ai-thought-popover {
+        flex: 1 1 100%;
+        padding: 10px;
+    }
+
+    .ai-thought-popover .popover-body {
+        max-height: 140px;
+        overflow-wrap: anywhere;
+    }
+
+    .sidebar {
+        padding: 12px;
+        gap: 12px;
+    }
+
+    .card-counter-grid {
+        grid-template-columns: repeat(8, minmax(0, 1fr));
+        gap: 3px;
+    }
+
+    .counter-rank {
+        font-size: 10px;
+    }
+
+    .counter-value {
+        font-size: 10px;
+    }
+
+    .logs-container {
+        height: 140px;
+    }
+
+    .toast-container {
+        top: calc(92px + env(safe-area-inset-top));
+        width: calc(100% - 24px);
+        max-width: 420px;
+    }
+
+    .toast-item {
+        font-size: 13px;
+        padding: 8px 14px;
+        text-align: center;
+    }
+
+    .modal-content {
+        width: calc(100% - 20px);
+        max-height: 86vh;
+        overflow-y: auto;
+        padding: 20px 16px;
+    }
+
+    .modal-content h2 {
+        font-size: 18px;
+    }
+
+    .modal-actions {
+        flex-direction: column;
+    }
+
+    .modal-actions .btn,
+    .modal-footer .btn {
+        width: 100%;
+        min-height: 44px;
+    }
+
+    .rules-modal-content {
+        max-height: 88vh;
+    }
+
+    .modal-header,
+    .rules-body,
+    .modal-footer {
+        padding-left: 14px;
+        padding-right: 14px;
+    }
+
+    .modal-header h2 {
+        font-size: 16px;
+    }
+
+    .btn-close {
+        min-width: 44px;
+        min-height: 44px;
+    }
+}
+
+/* 手机横屏：高度不够时再压一档，避免牌桌把按钮顶出首屏 */
+@media (max-width: 900px) and (max-height: 480px) and (orientation: landscape) {
+    .badge,
+    .label-long {
+        display: none;
+    }
+
+    .label-short {
+        display: inline;
+    }
+
+    .header {
+        position: sticky;
+        top: 0;
+        z-index: 100;
+        padding: 4px 8px;
+    }
+
+    .logo h1 {
+        font-size: 14px;
+    }
+
+    .header-actions .btn {
+        min-height: 32px;
+        padding: 4px 8px;
+    }
+
+    .poker-table {
+        border-width: 6px;
+        border-radius: 24px;
+        padding: 6px 10px;
+    }
+
+    .player-avatar {
+        font-size: 22px;
+    }
+
+    .player-action-display {
+        min-height: 32px;
+    }
+
+    .hand-cards-display {
+        min-height: 72px;
+        padding-top: 16px;
+    }
+
+    .hand-cards-display .card {
+        width: 40px;
+        height: 62px;
+    }
+
+    .hand-cards-display .card.selected,
+    .hand-cards-display .card.selected:hover {
+        transform: translateY(-12px);
+    }
+
+    .logs-container {
+        height: 88px;
+    }
+
+    .ai-thought-popover .popover-body {
+        max-height: 88px;
+    }
 }

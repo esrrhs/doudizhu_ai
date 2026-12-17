@@ -2,7 +2,8 @@
 <html lang="zh-CN">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#0f172a">
     <title>斗地主 AI 对战平台 (强化学习策略网络)</title>
     <link rel="stylesheet" href="style.css">
 </head>
@@ -15,11 +16,11 @@
                 <h1>斗地主 AI 对战室 <span class="badge">强化学习策略网络 (PerfectDou)</span></h1>
             </div>
             <div class="header-actions">
-                <button id="btn-rules" class="btn btn-secondary">📖 规则与算法</button>
+                <button id="btn-rules" class="btn btn-secondary"><span class="label-long">📖 规则与算法</span><span class="label-short">📖 规则</span></button>
                 <div class="new-game-group">
-                    <button id="btn-new-bidding" class="btn btn-gold">🎲 重新发牌 (叫地主)</button>
-                    <button id="btn-quick-landlord" class="btn btn-secondary">👑 快速当地主</button>
-                    <button id="btn-quick-farmer" class="btn btn-secondary">🌾 快速当农民</button>
+                    <button id="btn-new-bidding" class="btn btn-gold"><span class="label-long">🎲 重新发牌 (叫地主)</span><span class="label-short">🎲 重发</span></button>
+                    <button id="btn-quick-landlord" class="btn btn-secondary"><span class="label-long">👑 快速当地主</span><span class="label-short">👑 地主</span></button>
+                    <button id="btn-quick-farmer" class="btn btn-secondary"><span class="label-long">🌾 快速当农民</span><span class="label-short">🌾 农民</span></button>
                 </div>
             </div>
         </header>
@@ -51,7 +52,7 @@
                                         <div class="mood-speech-bubble hidden" id="p2-speech"></div>
                                     </div>
                                     <div class="player-info">
-                                        <div class="player-name">AI 玩家 2 (P2 · 上家) <span id="p2-role-badge" class="role-badge">待定</span></div>
+                                        <div class="player-name"><span class="label-long">AI 玩家 2 (P2 · 上家)</span><span class="label-short">P2 · 上家</span> <span id="p2-role-badge" class="role-badge">待定</span></div>
                                         <div class="card-count"><span id="p2-card-count">17</span> 张手牌</div>
                                     </div>
                                     <div id="p2-status" class="player-status">等待中</div>
@@ -78,7 +79,7 @@
                                         <div class="mood-speech-bubble hidden" id="p1-speech"></div>
                                     </div>
                                     <div class="player-info">
-                                        <div class="player-name">AI 玩家 1 (P1 · 下家) <span id="p1-role-badge" class="role-badge">待定</span></div>
+                                        <div class="player-name"><span class="label-long">AI 玩家 1 (P1 · 下家)</span><span class="label-short">P1 · 下家</span> <span id="p1-role-badge" class="role-badge">待定</span></div>
                                         <div class="card-count"><span id="p1-card-count">17</span> 张手牌</div>
                                     </div>
                                     <div id="p1-status" class="player-status">等待中</div>
@@ -115,7 +116,7 @@
                             <div class="human-player-box">
                                 <div class="human-info">
                                     <span class="human-avatar" id="p0-avatar">👤</span>
-                                    <strong>你 (玩家 P0)</strong>
+                                    <strong class="label-long">你 (玩家 P0)</strong><strong class="label-short">你</strong>
                                     <span id="p0-role-badge" class="role-badge">待定</span>
                                     <span class="hand-count">(剩余 <span id="p0-card-count">17</span> 张)</span>
                                 </div>
@@ -208,7 +209,7 @@
         <div class="modal-content">
             <h2 id="modal-title">胜负揭晓</h2>
             <p id="modal-message"></p>
-            <div style="display: flex; gap: 10px; justify-content: center;">
+            <div class="modal-actions">
                 <button id="modal-btn-restart" class="btn btn-gold">再来一局 (开局叫地主)</button>
             </div>
         </div>

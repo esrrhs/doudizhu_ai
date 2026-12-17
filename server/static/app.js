@@ -114,6 +114,8 @@ document.addEventListener("DOMContentLoaded", () => {
     rulesCloseIcon.addEventListener("click", () => rulesModal.classList.add("hidden"));
     btnRulesConfirm.addEventListener("click", () => rulesModal.classList.add("hidden"));
 
+    window.addEventListener("resize", fitHandToWidth);
+
     async function fetchState() {
         try {
             const res = await sessionFetch("/api/game/state");
@@ -616,6 +618,50 @@ document.addEventListener("DOMContentLoaded", () => {
         });
     }
 
+    // 窄屏把手牌收成一行或两行，露出足够的点按宽度；宽屏沿用样式表里的重叠。
+    function fitHandToWidth() {
+        const cards = Array.from(humanHand.querySelectorAll(".card"));
+        const n = cards.length;
+        if (n === 0) {
+            humanHand.classList.remove("hand-wrapped");
+            return;
+        }
+
+        cards.forEach(el => {
+            el.style.marginLeft = "";
+        });
+
+        const narrow = window.matchMedia("(max-width: 720px), (max-width: 900px) and (max-height: 480px) and (orientation: landscape)").matches;
+        if (!narrow) {
+            humanHand.classList.remove("hand-wrapped");
+            return;
+        }
+
+        const available = humanHand.clientWidth;
+        if (available <= 0) return;
+
+        const cardW = cards[0].getBoundingClientRect().width || 42;
+        const minVisible = 26;
+        let perRow = n;
+        let step = n === 1 ? cardW : (available - cardW - 1) / (n - 1);
+        if (n > 1 && step < minVisible) {
+            perRow = Math.ceil(n / 2);
+            step = (available - cardW - 1) / Math.max(1, perRow - 1);
+            if (step < 18) {
+                perRow = Math.ceil(n / 3);
+                step = (available - cardW - 1) / Math.max(1, perRow - 1);
+            }
+        }
+
+        const wrapped = perRow < n;
+        humanHand.classList.toggle("hand-wrapped", wrapped);
+        const usedStep = wrapped ? Math.min(step, cardW) : Math.min(step, 36);
+        cards.forEach((el, i) => {
+            const col = wrapped ? i % perRow : i;
+            el.style.marginLeft = col === 0 ? "0px" : `${usedStep - cardW}px`;
+        });
+    }
+
     function renderHand(cards) {
         humanHand.innerHTML = "";
         const selectedMap = {};
@@ -643,6 +689,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             humanHand.appendChild(el);
         });
+        requestAnimationFrame(fitHandToWidth);
     }
 
     function createCardElement(cardSymbol, isSmall = false) {
