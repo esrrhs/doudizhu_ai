@@ -568,10 +568,10 @@ body {
     margin-left: 0;
 }
 
+/* 悬停/选中只上移，不抬 z-index：第一排压住弹出牌，同排右盖左 */
 .hand-cards-display .card:hover {
     transform: translateY(-14px);
     box-shadow: 0 10px 20px rgba(0, 0, 0, 0.6);
-    z-index: 100 !important;
 }
 
 .hand-cards-display .card.selected {
@@ -579,7 +579,6 @@ body {
     box-shadow: 0 14px 24px rgba(59, 130, 246, 0.7);
     border-color: #2563eb;
     background: #eff6ff;
-    z-index: 110 !important;
 }
 
 .card.red {
@@ -1063,18 +1062,16 @@ body {
     100% { opacity: 0; transform: translateY(-15px); }
 }
 
-/* 触屏没有悬停，避免手牌被 hover 顶起后粘住 */
+/* 触屏没有悬停，避免手牌被 hover 顶起后粘住；层级仍按 JS 的「上行盖下行、右盖左」 */
 @media (hover: none) {
     .hand-cards-display .card:hover {
         transform: none;
         box-shadow: -2px 3px 6px rgba(0, 0, 0, 0.35);
-        z-index: auto !important;
     }
 
     .hand-cards-display .card.selected:hover {
         transform: translateY(-28px);
         box-shadow: 0 14px 24px rgba(59, 130, 246, 0.7);
-        z-index: 110 !important;
     }
 }
 

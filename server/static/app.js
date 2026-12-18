@@ -656,9 +656,13 @@ document.addEventListener("DOMContentLoaded", () => {
         const wrapped = perRow < n;
         humanHand.classList.toggle("hand-wrapped", wrapped);
         const usedStep = wrapped ? Math.min(step, cardW) : Math.min(step, 36);
+        const rowCount = wrapped ? Math.ceil(n / perRow) : 1;
         cards.forEach((el, i) => {
             const col = wrapped ? i % perRow : i;
+            const row = wrapped ? Math.floor(i / perRow) : 0;
             el.style.marginLeft = col === 0 ? "0px" : `${usedStep - cardW}px`;
+            // 第一排盖住后面弹出的排；同排左边被右边盖住
+            el.style.zIndex = String((rowCount - row) * (perRow + 1) + col + 1);
         });
     }
 
@@ -673,7 +677,8 @@ document.addEventListener("DOMContentLoaded", () => {
 
         cards.forEach((cardSymbol, idx) => {
             const el = createCardElement(cardSymbol, false);
-            el.style.zIndex = idx + 1;
+            // 初始按从左到右递增；换行后由 fitHandToWidth 按「上行盖下行、右盖左」重算
+            el.style.zIndex = String(idx + 1);
 
             const needed = selectedMap[cardSymbol] || 0;
             const currentCount = activeSelectedMap[cardSymbol] || 0;
