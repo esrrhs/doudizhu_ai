@@ -32,10 +32,11 @@ local function self_check()
         return 1
     end
 
-    -- 1) 发牌: 三家 17 张, 底牌在定地主后才公开
+    -- 1) 发牌: 三家 17 张 (带真实花色), 底牌在定地主后才公开
     local gid = doudizhu.newgame(20261021, 1)
     local st = json.decode(doudizhu.state(gid, 0))
-    if st == nil or #st.myHand ~= 17 then
+    local hand0 = st ~= nil and DoudizhuDef.CardsToSymbols(st.myHand) or {}
+    if st == nil or #hand0 ~= 17 then
         print("smoke deal broken: ", tostring(st == nil and "nil" or st.myHand))
         return 1
     end
@@ -47,7 +48,8 @@ local function self_check()
     -- 2) 叫分: 直接定地主后地主 20 张且先手
     doudizhu.setlandlord(gid, 2)
     st = json.decode(doudizhu.state(gid, 2))
-    if #st.myHand ~= 20 or st.active ~= 2 or st.landlord ~= 2 then
+    local hand2 = DoudizhuDef.CardsToSymbols(st.myHand)
+    if #hand2 ~= 20 or st.active ~= 2 or st.landlord ~= 2 then
         print("smoke landlord wiring broken")
         return 1
     end
@@ -145,6 +147,22 @@ local function self_check()
     end
     if table.concat(DoudizhuDef.CardsToSymbols(roundtrip), ",") ~= "3,10,10,J,BJ,RJ" then
         print("smoke cards decode broken")
+        return 1
+    end
+
+    -- 8) 带花色符号: 剥花色进引擎, 紧凑串解码回前端符号
+    local suited_round = DoudizhuDef.SymbolsToCards({ "3S", "10H", "10C", "JD", "BJ", "RJ" })
+    if suited_round ~= "3TTJBR" then
+        print("smoke suited strip broken: ", suited_round)
+        return 1
+    end
+    if DoudizhuDef.SymbolsToSuited({ "3S", "10H", "BJ" }) ~= "3STHBJ" then
+        print("smoke suited join broken: ", DoudizhuDef.SymbolsToSuited({ "3S", "10H", "BJ" }))
+        return 1
+    end
+    local decoded = DoudizhuDef.CardsToSymbols("3S3HTCBJ")
+    if table.concat(decoded, ",") ~= "3S,3H,10C,BJ" then
+        print("smoke suited decode broken: ", table.concat(decoded, ","))
         return 1
     end
 

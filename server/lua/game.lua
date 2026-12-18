@@ -204,19 +204,26 @@ function HumanPlay(sid, symbols)
         return "当前不是你的回合，请等待 AI 行动"
     end
 
-    local cards = DoudizhuDef.SymbolsToCards(symbols)
-    if cards == "" or #cards ~= #symbols then
+    local ranks = DoudizhuDef.SymbolsToCards(symbols)
+    if ranks == "" or #ranks ~= #symbols then
         save_session(sid, s)
         return "无效的卡牌点数"
     end
-    local applied = doudizhu.apply(s.gameId, cards)
+    local suited = DoudizhuDef.SymbolsToSuited(symbols)
+    local applied = doudizhu.apply(s.gameId, suited)
     if applied == "" then
         save_session(sid, s)
         return "不符合斗地主规则或压不过上家牌！请重新选牌或使用 AI 提示。"
     end
-    record_action(s, e, HUMAN, applied .. ":" .. cards)
+    -- apply 回包已是 type:mainRank:suitedCards
+    record_action(s, e, HUMAN, applied)
+    local shown = DoudizhuDef.ParseMove(applied)
+    local text = "不出"
+    if shown ~= nil and shown.cards ~= nil then
+        text = DoudizhuDef.CardsToText(shown.cards)
+    end
     add_log(s, "👉 " .. seat_name(HUMAN) .. " (" .. role_of(e, HUMAN) .. ") 出牌: "
-        .. DoudizhuDef.CardsToText(cards) .. " (" .. DoudizhuDef.TypeName(DoudizhuDef.MoveType(applied)) .. ")")
+        .. text .. " (" .. DoudizhuDef.TypeName(DoudizhuDef.MoveType(applied)) .. ")")
     save_session(sid, s)
     return nil
 end
@@ -245,7 +252,7 @@ function HumanPass(sid)
         save_session(sid, s)
         return "当前不能过牌"
     end
-    record_action(s, e, HUMAN, applied .. ":-")
+    record_action(s, e, HUMAN, applied)
     add_log(s, "👉 " .. seat_name(HUMAN) .. " (" .. role_of(e, HUMAN) .. ") 选择了【不出/过牌】。")
     save_session(sid, s)
     return nil
@@ -281,11 +288,16 @@ function AiStep(sid)
         return "AI 选出的动作不合法"
     end
     local seat = decided.seat
-    record_action(s, e, seat,
-        tostring(chosen.type) .. ":" .. tostring(chosen.rank) .. ":" .. chosen.cards)
+    -- apply 回包带真实花色, 桌面展示与手牌花色一致
+    record_action(s, e, seat, applied)
+    local shown = DoudizhuDef.ParseMove(applied)
+    local text = DoudizhuDef.CardsToText(chosen.cards)
+    if shown ~= nil and shown.cards ~= nil then
+        text = DoudizhuDef.CardsToText(shown.cards)
+    end
     s.thoughts["p" .. tostring(seat)] = {
         type = "play",
-        move = DoudizhuDef.CardsToText(chosen.cards),
+        move = text,
         timeMs = cost,
         evals = decided.evals
     }
@@ -293,10 +305,10 @@ function AiStep(sid)
         add_log(s, "🤖 " .. seat_name(seat) .. " (" .. role_of(e, seat) .. ") 选择了【不出/过牌】")
     else
         add_log(s, "🤖 " .. seat_name(seat) .. " (" .. role_of(e, seat) .. ") 出牌: "
-            .. DoudizhuDef.CardsToText(chosen.cards) .. " (" .. DoudizhuDef.TypeName(chosen.type) .. ")")
+            .. text .. " (" .. DoudizhuDef.TypeName(chosen.type) .. ")")
     end
     save_session(sid, s)
-    return DoudizhuDef.CardsToText(chosen.cards)
+    return text
 end
 
 -- 引擎 CardType 序号: 0 过牌 1 单张 2 对子 3 三张 4 三带一 5 三带二 6 顺子 7 连对
@@ -424,8 +436,10 @@ function Hint(sid)
     if chosen == nil then
         return { hint = nil }
     end
+    local rank_hint = DoudizhuDef.CardsToSymbols(chosen.cards)
+    local hand = DoudizhuDef.CardsToSymbols(e.myHand)
     local res = {
-        hint = DoudizhuDef.CardsToSymbols(chosen.cards),
+        hint = DoudizhuDef.AttachSuits(hand, rank_hint),
         isPass = chosen.type == 0,
         type = DoudizhuDef.TypeName(chosen.type)
     }

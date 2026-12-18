@@ -18,6 +18,7 @@
 #include <algorithm>
 #include <array>
 #include <atomic>
+#include <cstdint>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
@@ -26,6 +27,7 @@
 #include <random>
 #include <sstream>
 #include <string>
+#include <string_view>
 #include <unordered_map>
 #include <vector>
 
@@ -98,12 +100,18 @@ constexpr const char *kFiniEntry = "main.fini";
 std::atomic<bool> g_exit_requested{false};
 std::atomic<int> g_exit_code{0};
 
+// 花色掩码: bit0=黑桃S bit1=红桃H bit2=梅花C bit3=方块D; 大小王不用掩码。
+using SuitMask = std::array<uint8_t, doudizhu::kRanks>;
+
 // 一局牌的全部私有状态。叫分阶段也放在这里, 于是 Lua 拿到的每个数都出自同一份规则。
 struct Session
 {
     // 三家各 17 张 + 3 张底牌; 定下地主后地主手牌并成 20 张
     std::array<doudizhu::CardSet, 3> dealt{};
     doudizhu::CardSet bottom;
+    // 与 dealt/bottom 同步的真实花色 (标准 52 张各花色一张 + 大小王)
+    std::array<SuitMask, 3> handSuits{};
+    SuitMask bottomSuits{};
     int firstBidder = 0;
     // 叫分座位单独维护: 绝不能拿 GameState::ApplyMove(Pass) 来轮转 ——
     // 出牌规则里连续两家过牌会把 active 拨回 lastMovePlayer (开局是 -1),
@@ -168,27 +176,203 @@ doudizhu::CardSet Merge(const doudizhu::CardSet &a, const doudizhu::CardSet &b)
     return out;
 }
 
-// 54 张牌洗成三家 17 张 + 3 张底牌
-void ShuffleDeal(std::array<doudizhu::CardSet, 3> &hands, doudizhu::CardSet &bottom, std::mt19937_64 &rng)
+constexpr char kRankChars[doudizhu::kRanks] = {'3', '4', '5', '6', '7', '8', '9', 'T',
+                                               'J', 'Q', 'K', 'A', '2', 'B', 'R'};
+constexpr char kSuitChars[4] = {'S', 'H', 'C', 'D'}; // 黑桃 红桃 梅花 方块
+
+int RankOfChar(char ch)
 {
-    std::vector<int> deck(54);
-    for (int r = 0; r < doudizhu::kNormalRanks; ++r) {
-        for (int k = 0; k < 4; ++k) {
-            deck[static_cast<size_t>(r * 4 + k)] = r;
+    for (int r = 0; r < doudizhu::kRanks; ++r) {
+        if (kRankChars[r] == ch) {
+            return r;
         }
     }
-    deck[52] = 13;  // 小王
-    deck[53] = 14;  // 大王
-    std::shuffle(deck.begin(), deck.end(), rng);
-    auto take = [&](int lo, int hi) {
-        doudizhu::CardSet cs;
-        for (int i = lo; i < hi; ++i) {
-            cs[deck[static_cast<size_t>(i)]] += 1;
+    return -1;
+}
+
+int SuitOfChar(char ch)
+{
+    for (int s = 0; s < 4; ++s) {
+        if (kSuitChars[s] == ch) {
+            return s;
         }
-        return cs;
+    }
+    return -1;
+}
+
+// 点数 + 花色掩码 -> "3S3HTC...BJ...RJ"；规则引擎仍只用点数，花色仅展示与出牌消耗。
+std::string EncodeSuited(const doudizhu::CardSet &counts, const SuitMask &masks)
+{
+    std::string out;
+    for (int r = 0; r < doudizhu::kNormalRanks; ++r) {
+        uint8_t m = masks[static_cast<size_t>(r)];
+        int left = counts[r];
+        for (int s = 0; s < 4 && left > 0; ++s) {
+            if (m & static_cast<uint8_t>(1u << s)) {
+                out.push_back(kRankChars[r]);
+                out.push_back(kSuitChars[s]);
+                --left;
+            }
+        }
+        while (left-- > 0) {
+            out.push_back(kRankChars[r]);
+            out.push_back('S');
+        }
+    }
+    if (counts[13] > 0) {
+        out += "BJ";
+    }
+    if (counts[14] > 0) {
+        out += "RJ";
+    }
+    if (out.empty()) {
+        out = "-";
+    }
+    return out;
+}
+
+struct ParsedPlay
+{
+    doudizhu::CardSet ranks{};
+    // 显式花色: (rank, suit)；suit=-1 表示大小王。空表示调用方只给了点数。
+    std::vector<std::pair<int, int>> suited;
+    bool explicitSuits = false;
+};
+
+// 接受 "3S5H" / "BJ" / 旧的纯点数 "35T" / "-"。
+ParsedPlay ParsePlayCards(std::string_view cards)
+{
+    ParsedPlay out;
+    if (cards.empty() || cards == "-") {
+        return out;
+    }
+    bool sawSuit = false;
+    for (char ch : cards) {
+        if (SuitOfChar(ch) >= 0) {
+            sawSuit = true;
+            break;
+        }
+    }
+    if (!sawSuit && cards.find("BJ") == std::string_view::npos && cards.find("RJ") == std::string_view::npos) {
+        out.ranks = doudizhu::ParseCards(cards);
+        return out;
+    }
+    out.explicitSuits = true;
+    size_t i = 0;
+    while (i < cards.size()) {
+        if (i + 1 < cards.size() && cards[i] == 'B' && cards[i + 1] == 'J') {
+            out.ranks[13] += 1;
+            out.suited.emplace_back(13, -1);
+            i += 2;
+            continue;
+        }
+        if (i + 1 < cards.size() && cards[i] == 'R' && cards[i + 1] == 'J') {
+            out.ranks[14] += 1;
+            out.suited.emplace_back(14, -1);
+            i += 2;
+            continue;
+        }
+        const int rank = RankOfChar(cards[i]);
+        if (rank < 0 || rank >= doudizhu::kNormalRanks || i + 1 >= cards.size()) {
+            throw std::invalid_argument("bad suited card");
+        }
+        const int suit = SuitOfChar(cards[i + 1]);
+        if (suit < 0) {
+            throw std::invalid_argument("bad suit");
+        }
+        out.ranks[rank] += 1;
+        out.suited.emplace_back(rank, suit);
+        i += 2;
+    }
+    return out;
+}
+
+// 从手牌掩码扣掉本次出牌的花色，返回带花色的紧凑串供前端展示。
+// 大小王无花色位，只按点数张数编码为 BJ/RJ；引擎侧已校验手牌是否够。
+std::string TakeSuits(SuitMask &masks, const doudizhu::CardSet &ranks, const ParsedPlay &play)
+{
+    doudizhu::CardSet taken{};
+    SuitMask takenMasks{};
+    if (play.explicitSuits) {
+        for (const auto &p : play.suited) {
+            const int rank = p.first;
+            const int suit = p.second;
+            if (rank >= doudizhu::kNormalRanks) {
+                taken[rank] += 1;
+                continue;
+            }
+            const uint8_t bit = static_cast<uint8_t>(1u << suit);
+            if ((masks[static_cast<size_t>(rank)] & bit) == 0) {
+                throw std::invalid_argument("suit not in hand");
+            }
+            masks[static_cast<size_t>(rank)] =
+                static_cast<uint8_t>(masks[static_cast<size_t>(rank)] & ~bit);
+            taken[rank] += 1;
+            takenMasks[static_cast<size_t>(rank)] =
+                static_cast<uint8_t>(takenMasks[static_cast<size_t>(rank)] | bit);
+        }
+    } else {
+        for (int r = 0; r < doudizhu::kNormalRanks; ++r) {
+            int need = ranks[r];
+            uint8_t &m = masks[static_cast<size_t>(r)];
+            for (int s = 0; s < 4 && need > 0; ++s) {
+                const uint8_t bit = static_cast<uint8_t>(1u << s);
+                if (m & bit) {
+                    m = static_cast<uint8_t>(m & ~bit);
+                    takenMasks[static_cast<size_t>(r)] =
+                        static_cast<uint8_t>(takenMasks[static_cast<size_t>(r)] | bit);
+                    taken[r] += 1;
+                    --need;
+                }
+            }
+            if (need != 0) {
+                throw std::invalid_argument("not enough suited cards");
+            }
+        }
+        taken[13] = ranks[13];
+        taken[14] = ranks[14];
+    }
+    return EncodeSuited(taken, takenMasks);
+}
+
+// 54 张牌 (52 花色牌 + 大小王) 洗成三家 17 张 + 3 张底牌
+void ShuffleDeal(std::array<doudizhu::CardSet, 3> &hands, doudizhu::CardSet &bottom,
+                 std::array<SuitMask, 3> &handSuits, SuitMask &bottomSuits, std::mt19937_64 &rng)
+{
+    struct Card
+    {
+        int rank;
+        int suit; // -1 = 王
     };
-    hands = {take(0, 17), take(17, 34), take(34, 51)};
-    bottom = take(51, 54);
+    std::vector<Card> deck;
+    deck.reserve(54);
+    for (int r = 0; r < doudizhu::kNormalRanks; ++r) {
+        for (int s = 0; s < 4; ++s) {
+            deck.push_back(Card{r, s});
+        }
+    }
+    deck.push_back(Card{13, -1});
+    deck.push_back(Card{14, -1});
+    std::shuffle(deck.begin(), deck.end(), rng);
+
+    hands = {};
+    handSuits = {};
+    bottom = {};
+    bottomSuits = {};
+    auto give = [&](int lo, int hi, doudizhu::CardSet &cs, SuitMask &masks) {
+        for (int i = lo; i < hi; ++i) {
+            const Card &c = deck[static_cast<size_t>(i)];
+            cs[c.rank] += 1;
+            if (c.suit >= 0) {
+                masks[static_cast<size_t>(c.rank)] =
+                    static_cast<uint8_t>(masks[static_cast<size_t>(c.rank)] | (1u << c.suit));
+            }
+        }
+    };
+    give(0, 17, hands[0], handSuits[0]);
+    give(17, 34, hands[1], handSuits[1]);
+    give(34, 51, hands[2], handSuits[2]);
+    give(51, 54, bottom, bottomSuits);
 }
 
 // 定地主: 底牌并入手牌成 20 张, 状态重建后先手归地主
@@ -196,6 +380,11 @@ void MakeLandlord(Session &sess, int pid)
 {
     std::array<doudizhu::CardSet, 3> hands = sess.dealt;
     hands[static_cast<size_t>(pid)] = Merge(hands[static_cast<size_t>(pid)], sess.bottom);
+    for (int r = 0; r < doudizhu::kRanks; ++r) {
+        sess.handSuits[static_cast<size_t>(pid)][static_cast<size_t>(r)] = static_cast<uint8_t>(
+            sess.handSuits[static_cast<size_t>(pid)][static_cast<size_t>(r)]
+            | sess.bottomSuits[static_cast<size_t>(r)]);
+    }
     sess.state = doudizhu::GameState(hands, pid, sess.bottom);
     sess.landlordId = pid;
     sess.hasLandlord = true;
@@ -260,8 +449,9 @@ std::string StateJson(const Session &s, int viewer)
       << ",\"firstBidder\":" << s.firstBidder
       << ",\"passCount\":" << s.state.PassCount()
       << ",\"viewer\":" << viewer
-      << ",\"myHand\":\"" << doudizhu::DebugCards(view.myHand) << "\""
-      << ",\"bottom\":" << Quote(s.hasLandlord ? doudizhu::DebugCards(s.bottom) : std::string())
+      << ",\"myHand\":\"" << EncodeSuited(view.myHand, s.handSuits[static_cast<size_t>(viewer)]) << "\""
+      << ",\"bottom\":"
+      << Quote(s.hasLandlord ? EncodeSuited(s.bottom, s.bottomSuits) : std::string())
       << ",\"counts\":[" << view.GetCardCount(0) << "," << view.GetCardCount(1) << ","
       << view.GetCardCount(2) << "]"
       << ",\"roles\":[";
@@ -281,7 +471,8 @@ std::string StateJson(const Session &s, int viewer)
     if (s.state.IsGameOver()) {
         j << ",\"revealed\":[";
         for (int i = 0; i < 3; ++i) {
-            j << (i ? "," : "") << Quote(doudizhu::DebugCards(s.state.Hand(i)));
+            j << (i ? "," : "")
+              << Quote(EncodeSuited(s.state.Hand(i), s.handSuits[static_cast<size_t>(i)]));
         }
         j << "]";
     }
@@ -307,7 +498,7 @@ int64_t NativeNewGame(int64_t seed, int64_t firstBidder)
 {
     auto sess = std::make_unique<Session>();
     std::mt19937_64 rng(seed > 0 ? static_cast<uint64_t>(seed) : std::random_device{}());
-    ShuffleDeal(sess->dealt, sess->bottom, rng);
+    ShuffleDeal(sess->dealt, sess->bottom, sess->handSuits, sess->bottomSuits, rng);
     sess->firstBidder = static_cast<int>(firstBidder >= 0 && firstBidder <= 2 ? firstBidder : 0);
     sess->currentBidder = sess->firstBidder;
     // 叫分阶段还没有地主; GameState 里的 landlordId 只是占位, 轮转看 currentBidder。
@@ -354,7 +545,7 @@ std::string NativeRedeal(int64_t id, int64_t firstBidder)
             return NoSession();
         }
         std::mt19937_64 rng(std::random_device{}());
-        ShuffleDeal(sess->dealt, sess->bottom, rng);
+        ShuffleDeal(sess->dealt, sess->bottom, sess->handSuits, sess->bottomSuits, rng);
         sess->firstBidder = static_cast<int>(firstBidder >= 0 && firstBidder <= 2 ? firstBidder : 0);
         sess->currentBidder = sess->firstBidder;
         sess->bids = 0;
@@ -431,18 +622,29 @@ std::string NativeApply(int64_t id, std::string cards)
         if (sess == nullptr || sess->bidding || sess->state.IsGameOver()) {
             return std::string();
         }
-        doudizhu::CardSet chosen;
+        ParsedPlay play;
         try {
-            chosen = doudizhu::ParseCards(cards);
+            play = ParsePlayCards(cards);
         } catch (const std::exception &) {
             return std::string();
         }
         for (const doudizhu::Move &m : LegalMoves(*sess)) {
-            if (m.cards == chosen) {
-                const std::string out = std::to_string(static_cast<int>(m.type)) + ":" + std::to_string(m.mainRank);
-                sess->state.ApplyMove(m);
-                return out;
+            if (m.cards != play.ranks) {
+                continue;
             }
+            const int active = sess->state.ActivePlayerIndex();
+            std::string suited = "-";
+            if (!m.IsPass()) {
+                try {
+                    suited = TakeSuits(sess->handSuits[static_cast<size_t>(active)], m.cards, play);
+                } catch (const std::exception &) {
+                    return std::string();
+                }
+            }
+            const std::string out = std::to_string(static_cast<int>(m.type)) + ":"
+                                    + std::to_string(m.mainRank) + ":" + suited;
+            sess->state.ApplyMove(m);
+            return out;
         }
         return std::string();
     });

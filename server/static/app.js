@@ -697,30 +697,42 @@ document.addEventListener("DOMContentLoaded", () => {
         requestAnimationFrame(fitHandToWidth);
     }
 
+    const SUIT_STYLE = {
+        S: { icon: "♠️", red: false },
+        H: { icon: "♥️", red: true },
+        C: { icon: "♣️", red: false },
+        D: { icon: "♦️", red: true }
+    };
+
+    function parseCardSymbol(cardSymbol) {
+        const raw = String(cardSymbol || "");
+        if (raw === "RJ") {
+            return { rank: "大王", suitIcon: "👑", red: true, joker: "red" };
+        }
+        if (raw === "BJ") {
+            return { rank: "小王", suitIcon: "🃏", red: false, joker: "black" };
+        }
+        const suitKey = raw.slice(-1);
+        const style = SUIT_STYLE[suitKey];
+        if (style && raw.length >= 2) {
+            return { rank: raw.slice(0, -1), suitIcon: style.icon, red: style.red, joker: null };
+        }
+        // 兼容旧的无花色符号
+        return { rank: raw, suitIcon: "♠️", red: false, joker: null };
+    }
+
     function createCardElement(cardSymbol, isSmall = false) {
         const el = document.createElement("div");
         el.className = "card" + (isSmall ? " small" : "");
-
-        let displayRank = cardSymbol;
-        let suit = "♠️";
-
-        if (cardSymbol === "RJ") {
-            displayRank = "大王";
-            suit = "👑";
-            el.classList.add("joker-red");
-        } else if (cardSymbol === "BJ") {
-            displayRank = "小王";
-            suit = "🃏";
-            el.classList.add("joker-black");
-        } else if (cardSymbol === "2" || cardSymbol === "A") {
-            el.classList.add("red");
-            suit = "♥️";
-        }
+        const parsed = parseCardSymbol(cardSymbol);
+        if (parsed.joker === "red") el.classList.add("joker-red");
+        if (parsed.joker === "black") el.classList.add("joker-black");
+        if (parsed.red) el.classList.add("red");
 
         el.innerHTML = `
-            <div class="card-corner">${displayRank}</div>
-            <div class="card-center">${suit}</div>
-            <div class="card-corner bottom">${displayRank}</div>
+            <div class="card-corner">${parsed.rank}</div>
+            <div class="card-center">${parsed.suitIcon}</div>
+            <div class="card-corner bottom">${parsed.rank}</div>
         `;
         return el;
     }
