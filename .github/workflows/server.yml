@@ -48,10 +48,10 @@ jobs:
           -DFAKELUA_BUILD_TESTS=OFF \
           -DFAKELUA_BUILD_BENCHMARKS=OFF
 
-    # 宿主只链 libfakelua, 但 install 规则里包含 flua, 所以两个都要编出来
+    # tests/benchmarks 已关，默认目标会编出 libfakelua、flua 及所有动态插件，满足 install 与运行时需求
     - name: Build fakelua
       working-directory: fakelua
-      run: cmake --build build --target fakelua flua
+      run: cmake --build build
 
     - name: Install fakelua
       working-directory: fakelua
