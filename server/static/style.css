@@ -317,6 +317,8 @@ body {
     font-weight: 700;
     background: #0284c7;
     color: #fff;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .role-badge.role-landlord {
@@ -336,6 +338,8 @@ body {
     padding: 2px 8px;
     border-radius: 6px;
     background: #334155;
+    white-space: nowrap;
+    flex-shrink: 0;
 }
 
 .player-status.thinking {

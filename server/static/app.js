@@ -3,6 +3,9 @@ document.addEventListener("DOMContentLoaded", () => {
     let currentState = null;
     let selectedCards = [];
     let isAiStepInProgress = false;
+    let aiStepTimer = null;
+    let isActionInProgress = false;
+    let gameGeneration = 0;
     let gameOverRevealTimer = null;
     let gameOverModalShown = false;
     const GAME_OVER_REVEAL_MS = 3500;
@@ -85,6 +88,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const modalOverlay = document.getElementById("modal-overlay");
     const modalTitle = document.getElementById("modal-title");
     const modalMessage = document.getElementById("modal-message");
+    const modalBtnClose = document.getElementById("modal-btn-close");
     const modalBtnRestart = document.getElementById("modal-btn-restart");
 
     // 规则弹窗
@@ -107,12 +111,27 @@ document.addEventListener("DOMContentLoaded", () => {
     btnQuickLandlord.addEventListener("click", () => handleNewGame("direct", 0));
     btnQuickFarmer.addEventListener("click", () => handleNewGame("direct", 1));
 
+    if (modalBtnClose) {
+        modalBtnClose.addEventListener("click", () => modalOverlay.classList.add("hidden"));
+    }
     modalBtnRestart.addEventListener("click", () => handleNewGame("bidding"));
 
-    // 规则弹窗事件
+    // 规则与结算弹窗关闭事件（含遮罩层点击和 Esc 键）
     btnRules.addEventListener("click", () => rulesModal.classList.remove("hidden"));
     rulesCloseIcon.addEventListener("click", () => rulesModal.classList.add("hidden"));
     btnRulesConfirm.addEventListener("click", () => rulesModal.classList.add("hidden"));
+    rulesModal.addEventListener("click", (e) => {
+        if (e.target === rulesModal) rulesModal.classList.add("hidden");
+    });
+    modalOverlay.addEventListener("click", (e) => {
+        if (e.target === modalOverlay) modalOverlay.classList.add("hidden");
+    });
+    document.addEventListener("keydown", (e) => {
+        if (e.key === "Escape") {
+            rulesModal.classList.add("hidden");
+            modalOverlay.classList.add("hidden");
+        }
+    });
 
     window.addEventListener("resize", fitHandToWidth);
 
@@ -126,21 +145,42 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
+    function resetTransientState() {
+        gameGeneration += 1;
+        if (aiStepTimer) {
+            clearTimeout(aiStepTimer);
+            aiStepTimer = null;
+        }
+        isAiStepInProgress = false;
+        isActionInProgress = false;
+        if (gameOverRevealTimer) {
+            clearTimeout(gameOverRevealTimer);
+            gameOverRevealTimer = null;
+        }
+        gameOverModalShown = false;
+        Object.keys(speechTimeouts).forEach(k => {
+            clearTimeout(speechTimeouts[k]);
+            delete speechTimeouts[k];
+        });
+        if (p1Speech) p1Speech.classList.add("hidden");
+        if (p2Speech) p2Speech.classList.add("hidden");
+        lastPlayerActionSnapshots = ["", "", ""];
+        lastBidActionSnapshots = ["", "", ""];
+    }
+
     async function handleNewGame(mode = "bidding", landlordId = 0) {
+        modalOverlay.classList.add("hidden");
+        selectedCards = [];
+        resetTransientState();
+        const gen = gameGeneration;
         try {
-            modalOverlay.classList.add("hidden");
-            selectedCards = [];
-            if (gameOverRevealTimer) {
-                clearTimeout(gameOverRevealTimer);
-                gameOverRevealTimer = null;
-            }
-            gameOverModalShown = false;
             let url = "/api/game/new";
             if (mode === "direct") {
                 url += `?mode=direct&landlordId=${landlordId}`;
             }
             const res = await sessionFetch(url, { method: "POST" });
             const data = await res.json();
+            if (gen !== gameGeneration) return;
             updateUI(data);
         } catch (err) {
             console.error("Failed to start new game:", err);
@@ -148,6 +188,9 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function handleBid(call) {
+        if (isActionInProgress) return;
+        isActionInProgress = true;
+        const gen = gameGeneration;
         try {
             const res = await sessionFetch("/api/game/bid", {
                 method: "POST",
@@ -155,6 +198,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 body: JSON.stringify({ call: call })
             });
             const data = await res.json();
+            if (gen !== gameGeneration) return;
             if (data.error) {
                 showToast("⚠️ " + data.error, "warning");
             } else {
@@ -163,11 +207,15 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             console.error("Bid error:", err);
             showToast("⚠️ 网络请求异常", "warning");
+        } finally {
+            if (gen === gameGeneration) isActionInProgress = false;
         }
     }
 
     async function handlePlay() {
-        if (selectedCards.length === 0) return;
+        if (selectedCards.length === 0 || isActionInProgress) return;
+        isActionInProgress = true;
+        const gen = gameGeneration;
         try {
             const res = await sessionFetch("/api/game/play", {
                 method: "POST",
@@ -175,6 +223,7 @@ document.addEventListener("DOMContentLoaded", () => {
                 body: JSON.stringify({ cards: selectedCards })
             });
             const data = await res.json();
+            if (gen !== gameGeneration) return;
             if (data.error) {
                 showToast("⚠️ " + data.error, "warning");
             } else {
@@ -184,13 +233,19 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             console.error("Play card error:", err);
             showToast("⚠️ 网络请求异常", "warning");
+        } finally {
+            if (gen === gameGeneration) isActionInProgress = false;
         }
     }
 
     async function handlePass() {
+        if (isActionInProgress) return;
+        isActionInProgress = true;
+        const gen = gameGeneration;
         try {
             const res = await sessionFetch("/api/game/pass", { method: "POST" });
             const data = await res.json();
+            if (gen !== gameGeneration) return;
             if (data.error) {
                 showToast("⚠️ " + data.error, "warning");
             } else {
@@ -200,6 +255,8 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             console.error("Pass error:", err);
             showToast("⚠️ 网络请求异常", "warning");
+        } finally {
+            if (gen === gameGeneration) isActionInProgress = false;
         }
     }
 
@@ -218,9 +275,13 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     async function handleHint() {
+        if (isActionInProgress) return;
+        isActionInProgress = true;
+        const gen = gameGeneration;
         try {
             const res = await sessionFetch("/api/game/hint");
             const data = await res.json();
+            if (gen !== gameGeneration) return;
             if (!data.hint || data.hint.length === 0) {
                 if (data.isPass) {
                     showToast("💡 AI 建议：当前上家牌力压制，要不起，建议【过牌 (PASS)】", "warning");
@@ -233,7 +294,7 @@ document.addEventListener("DOMContentLoaded", () => {
             selectedCards = [...data.hint];
             renderHand(currentState.humanHand);
             btnPlay.disabled = false;
-            let msg = `💡 AI 走法推荐: <strong>${data.hint.join(", ")}</strong>`;
+            let msg = `💡 AI 走法推荐: <strong>${formatCardList(data.hint)}</strong>`;
             if (data.type) {
                 msg += ` (${data.type}`;
                 if (data.probability !== undefined) {
@@ -245,6 +306,8 @@ document.addEventListener("DOMContentLoaded", () => {
         } catch (err) {
             console.error("Hint error:", err);
             showToast("⚠️ 获取提示失败", "warning");
+        } finally {
+            if (gen === gameGeneration) isActionInProgress = false;
         }
     }
 
@@ -546,15 +609,19 @@ document.addEventListener("DOMContentLoaded", () => {
 
     async function triggerAiTurn() {
         isAiStepInProgress = true;
-        setTimeout(async () => {
+        const gen = gameGeneration;
+        aiStepTimer = setTimeout(async () => {
+            aiStepTimer = null;
+            if (gen !== gameGeneration) return;
             try {
                 const res = await sessionFetch("/api/game/ai-step", { method: "POST" });
                 const data = await res.json();
+                if (gen !== gameGeneration) return;
                 isAiStepInProgress = false;
                 updateUI(data);
             } catch (err) {
                 console.error("AI step error:", err);
-                isAiStepInProgress = false;
+                if (gen === gameGeneration) isAiStepInProgress = false;
             }
         }, 500);
     }
@@ -721,6 +788,33 @@ document.addEventListener("DOMContentLoaded", () => {
         return { rank: raw, suitIcon: "♠️", red: false, joker: null };
     }
 
+    function formatCardToken(token) {
+        const raw = String(token || "").trim();
+        if (raw === "RJ") return "大王";
+        if (raw === "BJ") return "小王";
+        const suitKey = raw.slice(-1);
+        const style = SUIT_STYLE[suitKey];
+        if (style && raw.length >= 2) {
+            return `${style.icon}${raw.slice(0, -1)}`;
+        }
+        return raw;
+    }
+
+    function formatCardList(cards) {
+        if (Array.isArray(cards)) {
+            return cards.map(formatCardToken).join(" ");
+        }
+        const text = String(cards || "");
+        if (!text || text === "不出") return text;
+        return text.split(",").map(formatCardToken).join(" ");
+    }
+
+    function formatLogLine(log) {
+        return String(log || "").replace(/出牌:\s*([^\s(]+)/, (_, raw) => {
+            return `出牌: ${formatCardList(raw)}`;
+        });
+    }
+
     function createCardElement(cardSymbol, isSmall = false) {
         const el = document.createElement("div");
         el.className = "card" + (isSmall ? " small" : "");
@@ -749,6 +843,11 @@ document.addEventListener("DOMContentLoaded", () => {
         btnPlay.disabled = selectedCards.length === 0;
     }
 
+    const COUNTER_RANK_ORDER = [
+        "3", "4", "5", "6", "7", "8", "9", "10",
+        "J", "Q", "K", "A", "2", "BJ", "RJ"
+    ];
+
     function renderCardCounter(stats) {
         cardCounter.innerHTML = "";
         if (!stats) return;
@@ -758,7 +857,8 @@ document.addEventListener("DOMContentLoaded", () => {
             "J": 4, "Q": 4, "K": 4, "A": 4, "2": 4, "BJ": 1, "RJ": 1
         };
 
-        for (const [rank, playedCount] of Object.entries(stats)) {
+        for (const rank of COUNTER_RANK_ORDER) {
+            const playedCount = stats[rank] || 0;
             const max = totalStock[rank] || 4;
             const remaining = Math.max(0, max - playedCount);
 
@@ -812,7 +912,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
             html = `
                 <div style="font-weight: 600; color: #f59e0b; margin-bottom: 4px;">
-                    ${probIcon} 决策出牌: <strong>${thought.move}</strong>
+                    ${probIcon} 决策出牌: <strong>${formatCardList(thought.move)}</strong>
                 </div>
                 <div style="font-size: 11px; color: #94a3b8; margin-bottom: 4px;">神经网络策略概率</div>
             `;
@@ -822,7 +922,7 @@ document.addEventListener("DOMContentLoaded", () => {
                     const widthPercent = Math.min(100, Math.max(5, ev.probability));
                     html += `
                         <div style="font-size: 11px; margin-top: 4px; display: flex; justify-content: space-between;">
-                            <span>${ev.cards}</span>
+                            <span>${formatCardList(ev.cards)}</span>
                             <span>${ev.probability}%</span>
                         </div>
                         <div class="progress-bar-bg">
@@ -842,7 +942,7 @@ document.addEventListener("DOMContentLoaded", () => {
         logs.forEach(log => {
             const el = document.createElement("div");
             el.className = "log-entry";
-            el.textContent = log;
+            el.textContent = formatLogLine(log);
             eventLogs.appendChild(el);
         });
         eventLogs.scrollTop = eventLogs.scrollHeight;
