@@ -257,9 +257,10 @@ function ParseDecision(text)
         return nil
     end
     local ret = { chosen = chosen, seat = math.floor(tonumber(parts[2]) or 0), evals = {} }
-    local i = 3
-    while i <= #parts do
-        local ev = string.split(parts[i], ":")
+    local items = string.split(parts[3], ",")
+    local i = 1
+    while i <= #items do
+        local ev = string.split(items[i], ":")
         if #ev >= 2 then
             local p = tonumber(ev[1])
             if p ~= nil then

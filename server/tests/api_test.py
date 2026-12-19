@@ -200,8 +200,21 @@ def test_ai_step(client):
             check(t["type"] == "play", "思路类型应为 play")
             check(t["timeMs"] >= 0, "推理耗时应非负")
             check(t["evals"], "候选列表不应为空")
+            check(len(t["evals"]) <= 6, "候选列表最多 6 项: %d" % len(t["evals"]))
             for ev in t["evals"]:
                 check(0.0 <= ev["probability"] <= 100.0, "概率应落在百分数区间: %s" % ev)
+                if ev["cards"] != "不出":
+                    parts = ev["cards"].split(",")
+                    check(all(p in STOCK for p in parts), "候选牌面包含非法符号: %s" % ev)
+            # 最高概率候选的点数应与实际决策一致（防逗号拆分缺失把后一项概率数字拼进 cards）
+            top_cards = t["evals"][0]["cards"]
+            if t["move"] == "不出":
+                check(top_cards == "不出", "决策为不出时首候选不应串牌: %s" % t)
+            else:
+                move_ranks = [c if c in ("BJ", "RJ") else (c[:-1] if c[-1:] in "SHCD" else c)
+                              for c in t["move"].split(",")]
+                check(top_cards.split(",") == move_ranks,
+                      "首候选牌面 %s 与实际决策 %s 不一致" % (top_cards, t["move"]))
 
 
 def test_session_isolation(client):
